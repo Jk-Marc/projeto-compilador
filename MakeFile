@@ -1,0 +1,41 @@
+CXX      = g++
+CXXFLAGS = -std=c++17 -Wall -Iinclude
+TARGET   = compilador
+SRCS     = src/main.cpp src/Lexer.cpp src/Token.cpp
+
+all: $(TARGET)
+
+$(TARGET): $(SRCS)
+	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRCS)
+
+test: $(TARGET)
+	./$(TARGET) tests/programa.src
+
+clean:
+	rm -f $(TARGET)
+```
+
+> ⚠️ As linhas com `$(CXX)` e `./$(TARGET)` e `rm -f` **precisam começar com um TAB**, não com espaços. Isso é uma regra do Makefile.
+
+---
+
+## Passo 8 — Crie o `tests/programa.src`
+
+Crie um arquivo de teste para validar seu lexer:
+```
+int x = 10;
+float pi = 3.14;
+bool ativo = true;
+string msg = "ola mundo";
+
+while (x > 0) {
+    x = x - 1;
+}
+
+if (x == 0) {
+    print("zero");
+} else {
+    print("nao zero");
+}
+
+return x;

@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analisador Léxico — Compilador Didático</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #0c0e14;
+  --panel:   #12151e;
+  --card:    #181c28;
+  --border:  #222840;
+  --border2: #2d3450;
+  --text:    #e2e8f8;
+  --muted:   #5a6585;
+  --dim:     #2a3050;
+
+  --kw:      #ff7eb3;
+  --id:      #7dd3fc;
+  --int:     #86efac;
+  --float:   #5eead4;
+  --str:     #fde68a;
+  --bool:    #c084fc;
+  --op:      #93c5fd;
+  --delim:   #fb923c;
+  --eof:     #475569;
+  --err:     #f87171;
+
+  --accent:  #6366f1;
+  --accent2: #818cf8;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Outfit', sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100vh;
+}
+
+/* ── Header ── */
+header {
+  flex-shrink: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: relative;
+}
+header::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), transparent 60%);
+}
+.logo {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.logo-icon {
+  width: 28px; height: 28px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem;
+  color: white;
+  font-weight: 700;
+}
+.logo-text { color: var(--text); }
+.logo-text span { color: var(--accent2); }
+.badge {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  padding: 3px 9px;
+  border-radius: 20px;
+  border: 1px solid var(--border2);
+  color: var(--muted);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+.hstatus {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.hstatus-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--dim);
+  transition: background .3s, box-shadow .3s;
+}
+.hstatus-dot.ok  { background: #86efac; box-shadow: 0 0 8px #86efac88; }
+.hstatus-dot.err { background: var(--err); box-shadow: 0 0 8px #f8717188; }
+
+/* ── Workspace ── */
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── Panels ── */
+.pane {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  min-height: 0;
+}
+.pane:last-child { border-right: none; }
+
+.pane-head {
+  flex-shrink: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.pane-head-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+  animation: blink 2.5s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+.pane-head-right { margin-left: auto; }
+
+/* ── Editor ── */
+.editor-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.ln { display: none; }
+#editor {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.75;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 18px 20px;
+  caret-color: var(--accent2);
+  tab-size: 4;
+  overflow: auto;
+  white-space: pre;
+  box-sizing: border-box;
+}
+#editor::placeholder { color: var(--dim); }
+
+/* highlighted view */
+#hl {
+  flex: 1;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  line-height: 1.7;
+  padding: 18px 20px;
+  overflow: auto;
+  white-space: pre;
+  display: none;
+}
+
+/* ── Controls ── */
+.controls {
+  flex-shrink: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+btn, button {
+  font-family: var(--sans);
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 6px 15px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  transition: all .15s;
+  letter-spacing: 0.2px;
+}
+button:active { transform: scale(.96); }
+#btn-run {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 0 14px #6366f155;
+}
+#btn-run:hover { background: var(--accent2); box-shadow: 0 0 20px #818cf877; }
+#btn-hl {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border2);
+}
+#btn-hl:hover { border-color: var(--accent); color: var(--accent2); }
+#btn-clear {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+#btn-clear:hover { color: var(--err); border-color: var(--err); }
+.cstats {
+  margin-left: auto;
+  display: none;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  align-items: center;
+}
+.cstats.show { display: flex; }
+.cstats b { color: var(--accent2); }
+.cstats .ce { color: var(--err); }
+
+/* ── Token list ── */
+.tok-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* table header */
+.tok-header {
+  display: grid;
+  grid-template-columns: 36px 140px 1fr 52px;
+  gap: 6px;
+  padding: 4px 10px 8px;
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  color: var(--muted);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  flex-shrink: 0;
+}
+
+.tok-row {
+  display: grid;
+  grid-template-columns: 36px 140px 1fr 52px;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: default;
+  transition: background .1s, border-color .1s;
+  animation: fadein .15s ease both;
+}
+.tok-row:hover {
+  background: var(--card);
+  border-color: var(--border2);
+}
+@keyframes fadein {
+  from { opacity:0; transform:translateX(5px); }
+  to   { opacity:1; transform:none; }
+}
+.t-n {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  color: var(--dim);
+  text-align: right;
+}
+.t-type {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-align: center;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t-lex {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.t-pos {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  color: var(--dim);
+  text-align: right;
+}
+
+/* Token type badge colors — mapeados aos nomes do Token.h do aluno */
+.b-kw    { background: color-mix(in srgb,var(--kw) 14%,transparent);    color:var(--kw);    }
+.b-id    { background: color-mix(in srgb,var(--id) 14%,transparent);    color:var(--id);    }
+.b-int   { background: color-mix(in srgb,var(--int) 14%,transparent);   color:var(--int);   }
+.b-float { background: color-mix(in srgb,var(--float) 14%,transparent); color:var(--float); }
+.b-str   { background: color-mix(in srgb,var(--str) 14%,transparent);   color:var(--str);   }
+.b-bool  { background: color-mix(in srgb,var(--bool) 14%,transparent);  color:var(--bool);  }
+.b-op    { background: color-mix(in srgb,var(--op) 14%,transparent);    color:var(--op);    }
+.b-delim { background: color-mix(in srgb,var(--delim) 14%,transparent); color:var(--delim); }
+.b-eof   { background: color-mix(in srgb,var(--eof) 20%,transparent);   color:var(--muted); }
+.b-err   { background: color-mix(in srgb,var(--err) 14%,transparent);   color:var(--err);   }
+
+/* highlight spans */
+.hl-kw    { background:color-mix(in srgb,var(--kw) 16%,transparent);    color:var(--kw);    border-radius:2px; padding:0 1px; }
+.hl-id    { background:color-mix(in srgb,var(--id) 14%,transparent);    color:var(--id);    border-radius:2px; padding:0 1px; }
+.hl-int   { background:color-mix(in srgb,var(--int) 14%,transparent);   color:var(--int);   border-radius:2px; padding:0 1px; }
+.hl-float { background:color-mix(in srgb,var(--float) 14%,transparent); color:var(--float); border-radius:2px; padding:0 1px; }
+.hl-str   { background:color-mix(in srgb,var(--str) 14%,transparent);   color:var(--str);   border-radius:2px; padding:0 1px; }
+.hl-bool  { background:color-mix(in srgb,var(--bool) 14%,transparent);  color:var(--bool);  border-radius:2px; padding:0 1px; }
+.hl-op    { background:color-mix(in srgb,var(--op) 14%,transparent);    color:var(--op);    border-radius:2px; padding:0 1px; }
+.hl-delim { background:color-mix(in srgb,var(--delim) 14%,transparent); color:var(--delim); border-radius:2px; padding:0 1px; }
+.hl-cmt   { color:var(--muted); font-style:italic; }
+.hl-err   { color:var(--err); border-bottom:2px solid var(--err); }
+
+/* empty state */
+.empty {
+  flex:1; display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  gap:10px; color:var(--dim);
+  font-family:var(--mono); font-size:0.72rem;
+  text-align:center; padding:30px;
+}
+.empty svg { opacity:.25; margin-bottom:6px; }
+
+/* error bar */
+.err-bar {
+  flex-shrink: 0;
+  display: none;
+  flex-direction: column;
+  border-top: 1px solid color-mix(in srgb,var(--err) 30%,transparent);
+  max-height: 100px;
+  overflow-y: auto;
+  background: color-mix(in srgb,var(--err) 5%,transparent);
+}
+.err-bar.show { display: flex; }
+.err-row {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  padding: 5px 16px;
+  color: var(--err);
+  border-bottom: 1px solid color-mix(in srgb,var(--err) 15%,transparent);
+  display: flex; gap: 10px;
+}
+.err-row .eloc { color:color-mix(in srgb,var(--err) 55%,white); flex-shrink:0; }
+
+/* legend */
+.legend {
+  flex-shrink: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.leg-title { font-family:var(--mono); font-size:0.58rem; color:var(--muted); margin-right:4px; letter-spacing:1px; text-transform:uppercase; }
+.leg { font-family:var(--mono); font-size:0.6rem; font-weight:700; padding:2px 7px; border-radius:4px; }
+
+/* tooltip */
+.tip {
+  position:fixed; background:var(--card);
+  border:1px solid var(--border2);
+  border-radius:8px; padding:10px 14px;
+  font-family:var(--mono); font-size:0.68rem;
+  color:var(--text); pointer-events:none;
+  z-index:99; display:none; line-height:1.65;
+  max-width:270px;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);
+}
+.tip.show { display:block; }
+.tip-name { font-weight:700; margin-bottom:4px; color:var(--accent2); }
+.tip-desc { color:var(--muted); font-size:0.63rem; }
+
+::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:6px; }
+
+/* footer */
+footer {
+  flex-shrink:0;
+  background:var(--panel);
+  border-top:1px solid var(--border);
+  height:36px;
+  display:flex;
+  align-items:center;
+  padding:0 28px;
+  gap:24px;
+  font-family:var(--mono);
+  font-size:0.6rem;
+  color:var(--muted);
+}
+footer b { color:var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">L1</div>
+    <div class="logo-text">compilador<span>Didático</span></div>
+  </div>
+  <div class="badge">Fase 1 · Análise Léxica</div>
+  <div class="hstatus">
+    <div class="hstatus-dot" id="sdot"></div>
+    <span id="stxt">aguardando código</span>
+  </div>
+</header>
+
+<div class="workspace">
+
+  <!-- ── Painel Esquerdo: Editor ── -->
+  <div class="pane">
+    <div class="pane-head">
+      <div class="pane-head-dot"></div>
+      código fonte
+      <div class="pane-head-right" style="font-size:0.6rem;color:var(--dim)">digite ou cole seu código</div>
+    </div>
+    <div class="editor-wrap">
+      <div class="ln" id="ln">1</div>
+      <textarea id="editor" spellcheck="false"
+        placeholder="// Escreva seu código aqui...
+// Exemplo:
+int x = 10;
+if (x > 5) {
+    print(&quot;maior&quot;);
+}"></textarea>
+      <div id="hl"></div>
+    </div>
+    <div class="controls">
+      <button id="btn-run">▶  Analisar</button>
+      <button id="btn-hl">◐  Destacar</button>
+      <button id="btn-clear">✕  Limpar</button>
+      <div class="cstats" id="cstats">
+        <span><b id="st-t">0</b> tokens</span>
+        <span class="ce"><b id="st-e">0</b> erros</span>
+        <span><b id="st-l">0</b> linhas</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Painel Direito: Tokens ── -->
+  <div class="pane">
+    <div class="pane-head">
+      <div class="pane-head-dot"></div>
+      tokens produzidos
+      <div class="pane-head-right" id="tok-count" style="color:var(--dim);font-size:0.6rem"></div>
+    </div>
+    <div class="tok-header">
+      <span>#</span><span>TIPO</span><span>LEXEMA</span><span>L:C</span>
+    </div>
+    <div class="tok-scroll" id="tokscroll">
+      <div class="empty" id="empty">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+        </svg>
+        Cole um código e clique<br>em <b>▶ Analisar</b>
+      </div>
+    </div>
+    <div class="err-bar" id="errbar"></div>
+    <div class="legend">
+      <span class="leg-title">legenda:</span>
+      <span class="leg b-kw">KEYWORD</span>
+      <span class="leg b-id">IDENTIF.</span>
+      <span class="leg b-int">LIT_INT</span>
+      <span class="leg b-float">LIT_FLOAT</span>
+      <span class="leg b-str">LIT_STRING</span>
+      <span class="leg b-bool">LIT_BOOL</span>
+      <span class="leg b-op">OPERADOR</span>
+      <span class="leg b-delim">DELIM</span>
+      <span class="leg b-err">ERRO</span>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  <span>arquivos: <b>Token.h</b> · <b>Lexer.h</b> · <b>Lexer.cpp</b> · <b>Token.cpp</b> · <b>main.cpp</b></span>
+  <span>padrão: <b>C++17</b></span>
+  <span style="margin-left:auto">passe o mouse nos tokens para detalhes</span>
+</footer>
+
+<div class="tip" id="tip">
+  <div class="tip-name" id="tip-name"></div>
+  <div class="tip-desc"  id="tip-desc"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  LEXER — espelho fiel do seu Lexer.cpp + Token.h
+//
+//  Nomes dos tokens = exatamente os que estão no seu Token.h:
+//    IDENTIFICADOR, OP_MAIS, OP_MENOS, OP_MULTI, OP_DIVID,
+//    OP_PORCENT, KW_ENDDO, etc.
+// ═══════════════════════════════════════════════════════════════
+
+// ── classifyKeyword — igual ao Lexer.cpp ──────────────────────
+const KW_TABLE = {
+  int:    'KW_INT',    float:  'KW_FLOAT',  bool:   'KW_BOOL',
+  string: 'KW_STRING', if:    'KW_IF',     else:   'KW_ELSE',
+  while:  'KW_WHILE',  enddo: 'KW_ENDDO',  print:  'KW_PRINT',
+  return: 'KW_RETURN', true:  'LIT_TRUE',  false:  'LIT_FALSE',
+};
+
+function classifyKeyword(w) { return KW_TABLE[w] || 'IDENTIFICADOR'; }
+
+// ── Mapeamento tipo → classe CSS do badge ─────────────────────
+function badgeClass(type) {
+  if (type.startsWith('KW_'))        return 'b-kw';
+  if (type === 'IDENTIFICADOR')      return 'b-id';
+  if (type === 'LIT_INT')            return 'b-int';
+  if (type === 'LIT_FLOAT')          return 'b-float';
+  if (type === 'LIT_STRING')         return 'b-str';
+  if (type === 'LIT_TRUE'  || type === 'LIT_FALSE') return 'b-bool';
+  if (type === 'END_OF_FILE')        return 'b-eof';
+  if (type === 'UNKNOWN')            return 'b-err';
+  if (type.startsWith('OP_'))        return 'b-op';
+  return 'b-delim';
+}
+
+// ── Mapeamento tipo → classe CSS de highlight no código ───────
+function hlClass(type) {
+  if (type.startsWith('KW_'))        return 'hl-kw';
+  if (type === 'IDENTIFICADOR')      return 'hl-id';
+  if (type === 'LIT_INT')            return 'hl-int';
+  if (type === 'LIT_FLOAT')          return 'hl-float';
+  if (type === 'LIT_STRING')         return 'hl-str';
+  if (type === 'LIT_TRUE' || type === 'LIT_FALSE') return 'hl-bool';
+  if (type === 'COMMENT')            return 'hl-cmt';
+  if (type === 'UNKNOWN')            return 'hl-err';
+  if (type.startsWith('OP_'))        return 'hl-op';
+  // delimitadores
+  return 'hl-delim';
+}
+
+// ── Tooltips — explicações de cada tipo ───────────────────────
+const TIPS = {
+  END_OF_FILE:  ['END_OF_FILE',  'Fim do arquivo. Sinaliza ao Parser que acabaram os tokens.'],
+  KW_INT:       ['KW_INT',       'Palavra-chave: declara variável inteira.\n  Ex: int x = 10;'],
+  KW_FLOAT:     ['KW_FLOAT',     'Palavra-chave: declara variável real.\n  Ex: float pi = 3.14;'],
+  KW_BOOL:      ['KW_BOOL',      'Palavra-chave: declara variável booleana.\n  Ex: bool ativo = true;'],
+  KW_STRING:    ['KW_STRING',    'Palavra-chave: declara variável de texto.\n  Ex: string msg = "oi";'],
+  KW_IF:        ['KW_IF',        'Palavra-chave: início da estrutura condicional.'],
+  KW_ELSE:      ['KW_ELSE',      'Palavra-chave: bloco alternativo do if.'],
+  KW_WHILE:     ['KW_WHILE',     'Palavra-chave: laço de repetição condicional.'],
+  KW_ENDDO:     ['KW_ENDDO',     'Palavra-chave: fim de bloco do-while.'],
+  KW_PRINT:     ['KW_PRINT',     'Palavra-chave: imprime valor na saída padrão.'],
+  KW_RETURN:    ['KW_RETURN',    'Palavra-chave: retorna valor de função.'],
+  LIT_INT:      ['LIT_INT',      'Literal inteiro. scanNumber() sem ponto decimal.\n  Ex: 42, 0, 100'],
+  LIT_FLOAT:    ['LIT_FLOAT',    'Literal real. scanNumber() com ponto decimal.\n  Ex: 3.14, 0.5'],
+  LIT_STRING:   ['LIT_STRING',   'Literal string. scanString() lê entre aspas "...".\n  Suporta \\n, \\t, \\"'],
+  LIT_TRUE:     ['LIT_TRUE',     'Literal booleano verdadeiro.\n  classifyKeyword("true")'],
+  LIT_FALSE:    ['LIT_FALSE',    'Literal booleano falso.\n  classifyKeyword("false")'],
+  IDENTIFICADOR:['IDENTIFICADOR','Nome criado pelo programador.\n  Não é palavra-chave. Ex: x, contador, media'],
+  OP_MAIS:      ['OP_MAIS',      'Operador aritmético: adição (+).'],
+  OP_MENOS:     ['OP_MENOS',     'Operador aritmético: subtração (−).'],
+  OP_MULTI:     ['OP_MULTI',     'Operador aritmético: multiplicação (*).'],
+  OP_DIVID:     ['OP_DIVID',     'Operador aritmético: divisão (/).'],
+  OP_PORCENT:   ['OP_PORCENT',   'Operador aritmético: módulo/resto (%).'],
+  OP_EQ:        ['OP_EQ',        'Operador relacional: igual. Usa look-ahead: "==" ≠ "=".'],
+  OP_NEQ:       ['OP_NEQ',       'Operador relacional: diferente (!=).'],
+  OP_LT:        ['OP_LT',        'Operador relacional: menor que (<).'],
+  OP_GT:        ['OP_GT',        'Operador relacional: maior que (>).'],
+  OP_LE:        ['OP_LE',        'Operador relacional: menor ou igual (<=). Look-ahead.'],
+  OP_GE:        ['OP_GE',        'Operador relacional: maior ou igual (>=). Look-ahead.'],
+  OP_AND:       ['OP_AND',       'Operador lógico: E (&&). Look-ahead necessário.'],
+  OP_OR:        ['OP_OR',        'Operador lógico: OU (||). Look-ahead necessário.'],
+  OP_NOT:       ['OP_NOT',       'Operador lógico: NÃO (!).'],
+  OP_ASSIGN:    ['OP_ASSIGN',    'Atribuição (=). Diferente de == pelo look-ahead.'],
+  LPAREN:       ['LPAREN',       'Delimitador: abre parêntese (.'],
+  RPAREN:       ['RPAREN',       'Delimitador: fecha parêntese ).'],
+  LBRACE:       ['LBRACE',       'Delimitador: abre bloco {.'],
+  RBRACE:       ['RBRACE',       'Delimitador: fecha bloco }.'],
+  SEMICOLON:    ['SEMICOLON',    'Delimitador: fim de instrução ;.'],
+  COMMA:        ['COMMA',        'Delimitador: separador de argumentos ,.'],
+  UNKNOWN:      ['UNKNOWN',      '⚠ ERRO LÉXICO: caractere não reconhecido pela linguagem.'],
+};
+
+// ═══════════════════════════════════════════════════════════════
+//  FUNÇÃO LEX — replica tokenize() do Lexer.cpp
+// ═══════════════════════════════════════════════════════════════
+function lex(src) {
+  const tokens = [], errors = [];
+  let i = 0, line = 1, col = 1;
+
+  const cur  = ()  => src[i]   ?? '\0';
+  const peek = ()  => src[i+1] ?? '\0';
+  const end  = ()  => i >= src.length;
+
+  function advance() {
+    const c = src[i++];
+    if (c === '\n') { line++; col = 1; } else col++;
+    return c;
+  }
+
+  function skipWS() {
+    while (!end() && /\s/.test(cur())) advance();
+  }
+
+  // skipComments — comentário de linha // e de bloco /* */
+  function tryCmt() {
+    if (cur()==='/' && peek()==='/') {
+      const sl=line,sc=col; let v='//'; advance(); advance();
+      while (!end() && cur()!=='\n') v+=advance();
+      tokens.push({type:'COMMENT',lexeme:v,line:sl,col:sc});
+      return true;
+    }
+    if (cur()==='/' && peek()==='*') {
+      const sl=line,sc=col; let v='/*'; advance(); advance();
+      while (!end()) {
+        if (cur()==='*' && peek()==='/') { v+='*/'; advance(); advance(); break; }
+        v+=advance();
+      }
+      tokens.push({type:'COMMENT',lexeme:v,line:sl,col:sc});
+      return true;
+    }
+    return false;
+  }
+
+  // ── Loop principal — tokenize() ────────────────────────────
+  while (true) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const b1=i; skipWS();   if (i!==b1) changed=true;
+      const b2=i; tryCmt();   if (i!==b2) changed=true;
+    }
+
+    if (end()) {
+      tokens.push({type:'END_OF_FILE',lexeme:'EOF',line,col});
+      break;
+    }
+
+    const sl=line, sc=col, c=cur();
+
+    // scanIdentifierOrKeyword
+    if (/[a-zA-Z_]/.test(c)) {
+      let v='';
+      while (!end() && /[a-zA-Z0-9_]/.test(cur())) v+=advance();
+      tokens.push({type:classifyKeyword(v),lexeme:v,line:sl,col:sc});
+      continue;
+    }
+
+    // scanNumber
+    if (/[0-9]/.test(c)) {
+      let v='', type='LIT_INT';
+      while (!end() && /[0-9]/.test(cur())) v+=advance();
+      if (cur()==='.' && /[0-9]/.test(peek())) {
+        type='LIT_FLOAT'; v+=advance();
+        while (!end() && /[0-9]/.test(cur())) v+=advance();
+      }
+      tokens.push({type,lexeme:v,line:sl,col:sc});
+      continue;
+    }
+
+    // scanString
+    if (c==='"') {
+      advance();
+      let v='', raw='"';
+      while (!end() && cur()!=='"' && cur()!=='\n') {
+        if (cur()==='\\') {
+          raw+=advance();
+          const e=advance(); raw+=e;
+          v += ({n:'\n',t:'\t','\\':'\\','"':'"'})[e] ?? e;
+        } else { raw+=cur(); v+=advance(); }
+      }
+      if (cur()==='"') { advance(); raw+='"'; }
+      else errors.push({msg:'String não fechada',line:sl,col:sc});
+      tokens.push({type:'LIT_STRING',lexeme:v,raw,line:sl,col:sc});
+      continue;
+    }
+
+    // scanSymbol — com look-ahead igual ao Lexer.cpp
+    const ch=advance();
+    switch(ch) {
+      case '=': if(cur()==='='){advance();tokens.push({type:'OP_EQ',    lexeme:'==',line:sl,col:sc});}
+                else tokens.push({type:'OP_ASSIGN',lexeme:'=',line:sl,col:sc}); break;
+      case '!': if(cur()==='='){advance();tokens.push({type:'OP_NEQ',   lexeme:'!=',line:sl,col:sc});}
+                else tokens.push({type:'OP_NOT',   lexeme:'!',line:sl,col:sc}); break;
+      case '<': if(cur()==='='){advance();tokens.push({type:'OP_LE',    lexeme:'<=',line:sl,col:sc});}
+                else tokens.push({type:'OP_LT',    lexeme:'<',line:sl,col:sc}); break;
+      case '>': if(cur()==='='){advance();tokens.push({type:'OP_GE',    lexeme:'>=',line:sl,col:sc});}
+                else tokens.push({type:'OP_GT',    lexeme:'>',line:sl,col:sc}); break;
+      case '&': if(cur()==='&'){advance();tokens.push({type:'OP_AND',   lexeme:'&&',line:sl,col:sc});}
+                else{errors.push({msg:"'&' isolado. Use '&&'",line:sl,col:sc});tokens.push({type:'UNKNOWN',lexeme:'&',line:sl,col:sc});} break;
+      case '|': if(cur()==='|'){advance();tokens.push({type:'OP_OR',    lexeme:'||',line:sl,col:sc});}
+                else{errors.push({msg:"'|' isolado. Use '||'",line:sl,col:sc});tokens.push({type:'UNKNOWN',lexeme:'|',line:sl,col:sc});} break;
+      case '+': tokens.push({type:'OP_MAIS',   lexeme:'+',line:sl,col:sc}); break;
+      case '-': tokens.push({type:'OP_MENOS',  lexeme:'-',line:sl,col:sc}); break;
+      case '*': tokens.push({type:'OP_MULTI',  lexeme:'*',line:sl,col:sc}); break;
+      case '/': tokens.push({type:'OP_DIVID',  lexeme:'/',line:sl,col:sc}); break;
+      case '%': tokens.push({type:'OP_PORCENT',lexeme:'%',line:sl,col:sc}); break;
+      case '(': tokens.push({type:'LPAREN',    lexeme:'(',line:sl,col:sc}); break;
+      case ')': tokens.push({type:'RPAREN',    lexeme:')',line:sl,col:sc}); break;
+      case '{': tokens.push({type:'LBRACE',    lexeme:'{',line:sl,col:sc}); break;
+      case '}': tokens.push({type:'RBRACE',    lexeme:'}',line:sl,col:sc}); break;
+      case ';': tokens.push({type:'SEMICOLON', lexeme:';',line:sl,col:sc}); break;
+      case ',': tokens.push({type:'COMMA',     lexeme:',',line:sl,col:sc}); break;
+      default:
+        errors.push({msg:`Caractere não reconhecido: '${ch}'`,line:sl,col:sc});
+        tokens.push({type:'UNKNOWN',lexeme:ch,line:sl,col:sc});
+    }
+  }
+  return {tokens,errors};
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  HIGHLIGHT — colore o código fonte
+// ═══════════════════════════════════════════════════════════════
+function buildHL(src, tokens) {
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const lineStarts = [0];
+  for (let i=0;i<src.length;i++) if(src[i]==='\n') lineStarts.push(i+1);
+  const lc2i = (l,c) => (lineStarts[l-1]??0)+(c-1);
+
+  const segs=[];
+  for (const t of tokens) {
+    if (t.type==='END_OF_FILE') continue;
+    const start = lc2i(t.line,t.col);
+    const raw = t.type==='LIT_STRING' ? (t.raw ?? `"${t.lexeme}"`)
+              : t.type==='COMMENT'    ? t.lexeme
+              : src.slice(start, start+t.lexeme.length);
+    segs.push({start, end:start+raw.length, type:t.type, raw});
+  }
+  segs.sort((a,b)=>a.start-b.start);
+
+  let html='', pos=0;
+  for (const s of segs) {
+    if (s.start>pos) html+=esc(src.slice(pos,s.start));
+    const cls=hlClass(s.type);
+    html += cls ? `<span class="${cls}">${esc(s.raw)}</span>` : esc(s.raw);
+    pos=s.end;
+  }
+  if (pos<src.length) html+=esc(src.slice(pos));
+  return html;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  UI
+// ═══════════════════════════════════════════════════════════════
+const editor   = document.getElementById('editor');
+const hlDiv    = document.getElementById('hl');
+const tokscroll= document.getElementById('tokscroll');
+const errbar   = document.getElementById('errbar');
+const cstats   = document.getElementById('cstats');
+const stT      = document.getElementById('st-t');
+const stE      = document.getElementById('st-e');
+const stL      = document.getElementById('st-l');
+const sdot     = document.getElementById('sdot');
+const stxt     = document.getElementById('stxt');
+const lnDiv    = document.getElementById('ln');
+const tikCount = document.getElementById('tok-count');
+const tip      = document.getElementById('tip');
+const tipName  = document.getElementById('tip-name');
+const tipDesc  = document.getElementById('tip-desc');
+
+let hl=false, last=null;
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function updateLN(src) {
+  const n = src.split('\n').length;
+  lnDiv.innerHTML = Array.from({length:n},(_,i)=>i+1).join('\n');
+}
+
+function analyze() {
+  const src = editor.value;
+  if (!src.trim()) return;
+  last = lex(src);
+  render(last, src);
+  if (hl) { hlDiv.innerHTML=buildHL(src,last.tokens); updateLN(src); }
+}
+
+function render({tokens,errors}, src) {
+  const visible = tokens.filter(t=>t.type!=='COMMENT');
+  const errTotal = errors.length + tokens.filter(t=>t.type==='UNKNOWN').length;
+  const lines = src.split('\n').length;
+
+  stT.textContent=visible.length;
+  stE.textContent=errTotal;
+  stL.textContent=lines;
+  cstats.classList.add('show');
+  tikCount.textContent = visible.length + ' tokens';
+
+  // status
+  if (errTotal>0) {
+    sdot.className='hstatus-dot err';
+    stxt.textContent=errTotal+' erro(s) léxico(s)';
+  } else {
+    sdot.className='hstatus-dot ok';
+    stxt.textContent=visible.length+' tokens reconhecidos';
+  }
+
+  // error bar
+  if (errors.length) {
+    errbar.innerHTML=errors.map(e=>
+      `<div class="err-row"><span class="eloc">L${e.line}:${e.col}</span><span>${esc(e.msg)}</span></div>`
+    ).join('');
+    errbar.classList.add('show');
+  } else {
+    errbar.innerHTML=''; errbar.classList.remove('show');
+  }
+
+  // token rows
+  tokscroll.innerHTML='';
+  visible.forEach((tok,idx)=>{
+    const bc = badgeClass(tok.type);
+    const display = tok.type==='LIT_STRING'
+      ? `"${esc(tok.lexeme)}"` : esc(tok.lexeme);
+    const div=document.createElement('div');
+    div.className='tok-row';
+    div.innerHTML=`
+      <span class="t-n">${idx+1}</span>
+      <span class="t-type ${bc}">${tok.type}</span>
+      <span class="t-lex">${display}</span>
+      <span class="t-pos">${tok.line}:${tok.col}</span>
+    `;
+    div.addEventListener('mouseenter',e=>showTip(e,tok.type,tok.lexeme));
+    div.addEventListener('mousemove', e=>moveTip(e));
+    div.addEventListener('mouseleave',hideTip);
+    tokscroll.appendChild(div);
+  });
+  tokscroll.scrollTop=0;
+}
+
+// ── Highlight toggle ──────────────────────────────────────────
+document.getElementById('btn-hl').addEventListener('click',()=>{
+  hl=!hl;
+  const btn=document.getElementById('btn-hl');
+  if (hl) {
+    if(!last) last=lex(editor.value);
+    hlDiv.innerHTML=buildHL(editor.value,last.tokens);
+    updateLN(editor.value);
+    editor.style.display='none';
+    hlDiv.style.display='block';
+    btn.textContent='✎  Editar';
+  } else {
+    editor.style.display='';
+    hlDiv.style.display='none';
+    btn.textContent='◐  Destacar';
+  }
+});
+
+document.getElementById('btn-run').addEventListener('click',analyze);
+
+document.getElementById('btn-clear').addEventListener('click',()=>{
+  editor.value=''; last=null; hl=false;
+  editor.style.display=''; hlDiv.style.display='none';
+  document.getElementById('btn-hl').textContent='◐  Destacar';
+  tokscroll.innerHTML=`<div class="empty" id="empty">
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+      <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+    </svg>Cole um código e clique<br>em <b>▶ Analisar</b></div>`;
+  errbar.innerHTML=''; errbar.classList.remove('show');
+  cstats.classList.remove('show');
+  tikCount.textContent='';
+  sdot.className='hstatus-dot';
+  stxt.textContent='aguardando código';
+  lnDiv.textContent='1';
+});
+
+editor.addEventListener('input',()=>{
+  updateLN(editor.value);
+  if(editor.value.trim()) analyze();
+});
+editor.addEventListener('scroll',()=>{ lnDiv.scrollTop=editor.scrollTop; });
+
+// ── Tooltip ───────────────────────────────────────────────────
+function showTip(e,type,lex){
+  const info=TIPS[type]; if(!info) return;
+  tipName.textContent=info[0]+(lex?` — "${lex}"`:'');
+  tipDesc.innerHTML=info[1].replace(/\n/g,'<br>');
+  tip.classList.add('show'); moveTip(e);
+}
+function moveTip(e){
+  let x=e.clientX+14,y=e.clientY+14;
+  if(x+280>window.innerWidth)  x=e.clientX-290;
+  if(y+90 >window.innerHeight) y=e.clientY-100;
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+}
+function hideTip(){ tip.classList.remove('show'); }
+
+// ── Código inicial ────────────────────────────────────────────
+editor.value=`// Programa de teste — Análise Léxica
+int x = 10;
+float pi = 3.14;
+bool ativo = true;
+string msg = "ola mundo";
+
+while (x > 0) {
+    x = x - 1;
+}
+
+if (x == 0) {
+    print("zero");
+} else {
+    print("nao zero");
+}
+
+return x;`;
+
+updateLN(editor.value);
+analyze();
+</script>
+</body>
+</html>

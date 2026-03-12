@@ -1,0 +1,15 @@
+Para tester, vai precisar baixar esta extensão
+
+https://www.msys2.org
+
+após isso configurar ela e depois abrir o PowerShell e passe isso 
+
+g++ --version
+
+depois fecha e abre o PowerShell e se posicione na pasta compilador
+e testa usando isso aqui 
+
+g++ -std=c++17 -Wall -Iinclude -o compilador src/main.cpp src/Lexer.cpp src/Token.cpp
+./compilador tests/programa.src
+
+você pode digitar qualquer coisa dentro programa para ver oq vem no teste
